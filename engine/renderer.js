@@ -100,6 +100,36 @@ export class Renderer {
     if (!gl) throw new Error('WebGL1 is not available in this browser.');
     this.gl = gl;
 
+    this._initGL();
+    // GPU context loss (phones reclaim it when the tab is backgrounded): stop drawing,
+    // then rebuild the program and buffers and re-upload the current mesh on restore.
+    this.lost = false;
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this._initGL();
+      this.batches = [];
+      if (this._mesh) this._upload(this._mesh);
+      this.lost = false;
+      this._dirty = true;
+    });
+
+    this.batches = [];
+    this.center = [0, 0, 0];
+    this.radius = 100;
+    this.yaw = -0.7;
+    this.pitch = 0.62;
+    this.dist = 220;
+    this.pan = [0, 0, 0];
+    this.clipY = 1e9;
+    this.bg = [0.055, 0.06, 0.075];
+    this.proj = new Float32Array(16);
+    this.view = new Float32Array(16);
+    this._dirty = true;
+    this._attach(canvas);
+  }
+
+  _initGL() {
+    const gl = this.gl;
     const prog = gl.createProgram();
     gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VS));
     gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FS));
@@ -122,24 +152,15 @@ export class Renderer {
     this.ibo = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, quadIndices(MAX_QUADS), gl.STATIC_DRAW);
-
-    this.batches = [];
-    this.center = [0, 0, 0];
-    this.radius = 100;
-    this.yaw = -0.7;
-    this.pitch = 0.62;
-    this.dist = 220;
-    this.pan = [0, 0, 0];
-    this.clipY = 1e9;
-    this.bg = [0.055, 0.06, 0.075];
-    this.proj = new Float32Array(16);
-    this.view = new Float32Array(16);
-    this._dirty = true;
-    this._attach(canvas);
   }
 
   // ---- data ----------------------------------------------------------------
   setMesh(mesh) {
+    this._mesh = mesh;
+    this._upload(mesh);
+  }
+
+  _upload(mesh) {
     const gl = this.gl;
     for (const b of this.batches) gl.deleteBuffer(b.vbo);
     this.batches = mesh.batches.map((b) => {
@@ -225,6 +246,7 @@ export class Renderer {
   }
 
   render(force) {
+    if (this.lost) return false;
     this.resize();
     if (!this._dirty && !force) return false;
     this._dirty = false;
