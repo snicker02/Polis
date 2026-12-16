@@ -772,6 +772,7 @@ inside WebGL1's limits.
 
 ## Changelog
 
+- **0.83.1** — Survives GPU context loss: the 3D preview rebuilds its program and buffers and re-uploads the city when the browser restores the context (common on phones after switching apps).
 **0.83.0** — The way back to the find-a-landmark board. At every place on the board,
 beside where its goto puts you, a post: a button with a sign over it ("Back to the
 Find-a-landmark board"), a lantern on top. Press it and you are back in front of
